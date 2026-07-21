@@ -22,7 +22,7 @@ internal class TemplateLoader() : ITemplateLoader
 		return File.ReadAllText(templatePath);
 	}
 
-	public async ValueTask<string> LoadAsync(TemplateContext context, SourceSpan span, string templateName)
+	public async ValueTask<string?> LoadAsync(TemplateContext context, SourceSpan span, string templateName)
 	{
 		var filePath = GetPath(context, span, templateName);
 		if (File.Exists(filePath))

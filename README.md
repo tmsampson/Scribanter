@@ -10,6 +10,7 @@ Scribanter is a standalone tool which serves as a lightweight wrapper around [Sc
 - Batch process multiple templates and outputs
 - Include reusable template components like headers and footers.
 - Process single templates via command-line arguments or handle batch processing with a `.job` file.
+- Render short inline templates straight to stdout for use in shell pipelines, no files required.
 
 ## Why Scribanter?
 
@@ -98,6 +99,26 @@ Tokens are accessed in templates exactly like model values:
 ```
 
 Tokens can be combined with `--model` (or a `--job` file), in which case any token with the same name as a model value overrides it. Token values are always injected as strings.
+
+#### Inline Templates and stdout
+
+For quick one-liners you can skip files entirely: pass the template source with `--inline` instead of `--template`, and write the result to stdout with `--stdout` instead of `--output`:
+
+```bash
+scribanter --inline "{{ model.greeting }}, {{ model.name }}!" \
+           --token greeting=Hello \
+           --token name=World \
+           --stdout
+```
+
+```
+Hello, World!
+```
+
+This makes Scribanter easy to drop into shell pipelines and scripts. When `--stdout` is used, progress messages are written to stderr, so piped output contains only the rendered result. `--inline` and `--stdout` are independent: you can render an inline template to a file, or a template file to stdout.
+
+> [!NOTE]
+> Inline templates are intended for short fragments and quick shell usage. For anything of substance, prefer `.scriban` template files (and `.job` files for batch processing): they are easier to read, diff and reuse, and they avoid fighting your shell over quoting and escaping.
 
 #### Template Includes
 

@@ -48,10 +48,24 @@ public class JobRunner
 			// Render each item in the task
 			foreach (Job.Task.Item item in task.Items)
 			{
+				// Route progress messages to stderr when rendered output is going to stdout
+				TextWriter progress = item.OutputToStdout ? Console.Error : Console.Out;
+
 				// Load template
-				string itemTemplatePath = ResolvePath(item.TemplatePath, templateDirectory);
-				templateLoader.BaseDirectory = Path.GetDirectoryName(itemTemplatePath) ?? "templates";
-				string templateContent = File.ReadAllText(itemTemplatePath);
+				string templateContent;
+				string itemTemplatePath = string.Empty;
+				if (item.InlineTemplate != null)
+				{
+					// Includes within inline templates resolve relative to the template directory
+					templateLoader.BaseDirectory = templateDirectory;
+					templateContent = item.InlineTemplate;
+				}
+				else
+				{
+					itemTemplatePath = ResolvePath(item.TemplatePath, templateDirectory);
+					templateLoader.BaseDirectory = Path.GetDirectoryName(itemTemplatePath) ?? "templates";
+					templateContent = File.ReadAllText(itemTemplatePath);
+				}
 				Template template = Template.Parse(templateContent);
 
 				// Push item model
@@ -62,19 +76,25 @@ public class JobRunner
 				jobContext.PushGlobal(itemModel);
 
 				// Render template
-				Console.WriteLine($"Rendering {itemTemplatePath}");
+				progress.WriteLine((item.InlineTemplate != null) ? "Rendering inline template" : $"Rendering {itemTemplatePath}");
 				string result = template.Render(jobContext);
 
-				// Ensure the output directory exists
-				string itemOutputPath = ResolvePath(item.OutputPath, outputDirectory);
-				string outputDir = Path.GetDirectoryName(itemOutputPath) ?? "output";
-				Directory.CreateDirectory(outputDir);
-
 				// Write output
-				Console.WriteLine($"Outputting {itemOutputPath}");
-				File.WriteAllText(itemOutputPath, result);
+				if (item.OutputToStdout)
+				{
+					Console.Out.Write(result);
+				}
+				else
+				{
+					// Ensure the output directory exists
+					string itemOutputPath = ResolvePath(item.OutputPath, outputDirectory);
+					string outputDir = Path.GetDirectoryName(itemOutputPath) ?? "output";
+					Directory.CreateDirectory(outputDir);
+					progress.WriteLine($"Outputting {itemOutputPath}");
+					File.WriteAllText(itemOutputPath, result);
+				}
 
-				// Pop task model
+				// Pop item model
 				jobContext.PopGlobal();
 			}
 

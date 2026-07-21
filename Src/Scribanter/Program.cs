@@ -4,10 +4,14 @@ namespace Scribanter;
 
 class CommandLineOptions
 {
-	[Clap.Option("template", HelpText = "Scriban template to render", RequiredUnless = "job")]
+	[Clap.Option("template", HelpText = "Scriban template file to render (required unless --inline or --job is used)")]
 	public string TemplatePath { get; set; } = string.Empty;
-	[Clap.Option("output", HelpText = "File to output rendered template", RequiredUnless = "job")]
+	[Clap.Option("inline", HelpText = "Inline Scriban source to render, alternative to --template (best kept to short fragments)")]
+	public string? InlineTemplate { get; set; } = null;
+	[Clap.Option("output", HelpText = "File to output rendered template (required unless --stdout or --job is used)")]
 	public string OutputPath { get; set; } = string.Empty;
+	[Clap.Option("stdout", HelpText = "Write rendered output to stdout instead of a file, alternative to --output")]
+	public bool OutputToStdout { get; set; } = false;
 	[Clap.Option("model", HelpText = "JSON data model injected into template when rendering")]
 	public string? ModelPath { get; set; } = null;
 	[Clap.Option("job", HelpText = "A job file including one or more rendering tasks (overrides all other options)")]
@@ -37,10 +41,22 @@ public class Program
 			return -1;
 		}
 
+		// Validate template source and output destination (job files carry their own)
+		if (options.JobPath == null)
+		{
+			string? validationError = ValidateOptions(options);
+			if (validationError != null)
+			{
+				Clap.Parser.PrintError($"Error: {validationError}.");
+				parser.PrintUsage();
+				return -1;
+			}
+		}
+
 		// Prepare and run job
 		try
 		{
-			Job? job = (options.JobPath != null) ? Job.LoadFromFile(options.JobPath) : new Job(options.TemplatePath, options.OutputPath, options.ModelPath);
+			Job? job = (options.JobPath != null) ? Job.LoadFromFile(options.JobPath) : new Job(options.TemplatePath, options.OutputPath, options.ModelPath, options.InlineTemplate, options.OutputToStdout);
 			if(job == null)
 			{
 				Console.Error.WriteLine("Error: Unable to load job.");
@@ -54,6 +70,30 @@ public class Program
 			Console.Error.WriteLine($"Error: {e.Message}");
 			return -1;
 		}
+	}
+
+	private static string? ValidateOptions(CommandLineOptions options)
+	{
+		bool hasTemplate = !string.IsNullOrEmpty(options.TemplatePath);
+		bool hasInline = !string.IsNullOrEmpty(options.InlineTemplate);
+		bool hasOutput = !string.IsNullOrEmpty(options.OutputPath);
+		if (hasTemplate && hasInline)
+		{
+			return "options --template and --inline cannot be combined";
+		}
+		if (!hasTemplate && !hasInline)
+		{
+			return "either --template or --inline must be provided";
+		}
+		if (hasOutput && options.OutputToStdout)
+		{
+			return "options --output and --stdout cannot be combined";
+		}
+		if (!hasOutput && !options.OutputToStdout)
+		{
+			return "either --output or --stdout must be provided";
+		}
+		return null;
 	}
 
 	private static bool TryExtractTokens(string[] args, Dictionary<string, string> tokens, out string[] remainingArgs)

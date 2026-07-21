@@ -1,6 +1,9 @@
 using System.Text;
 using Xunit;
 
+// Tests swap process-wide globals (Console.Out/Error, CurrentDirectory), so classes must not run in parallel
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace Scribanter.Test;
 
 public class TestBase
@@ -57,6 +60,26 @@ public class TestBase
 			int exitCode = Program.Main(commandLineArgs);
 			Assert.Equal(expectedExitCode, exitCode);
 		}
+	}
+
+	public string RunScribanCaptureStdOut(int expectedExitCode, string[] commandLineArgs)
+	{
+		TextWriter originalOut = Console.Out;
+		TextWriter originalError = Console.Error;
+		StringWriter capturedOut = new();
+		Console.SetOut(capturedOut);
+		Console.SetError(new NullTextWriter());
+		try
+		{
+			int exitCode = Program.Main(commandLineArgs);
+			Assert.Equal(expectedExitCode, exitCode);
+		}
+		finally
+		{
+			Console.SetOut(originalOut);
+			Console.SetError(originalError);
+		}
+		return capturedOut.ToString();
 	}
 
 	protected IDisposable SuppressOutput()
