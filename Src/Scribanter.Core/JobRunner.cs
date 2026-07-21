@@ -7,7 +7,7 @@ namespace Scribanter.Core;
 
 public class JobRunner
 {
-	public static void Run(Job job)
+	public static void Run(Job job, IReadOnlyDictionary<string, string>? tokens = null)
 	{
 		// Create the job
 		TemplateContext jobContext = new();
@@ -20,12 +20,25 @@ public class JobRunner
 		// Process each task...
 		foreach (Job.Task task in job.Tasks)
 		{
-			// Push task model
+			// Push task model (file values first, then tokens, so tokens take precedence)
+			ScriptObject? taskModel = null;
 			if(task.ModelPath != null)
 			{
 				string taskModelPath = ResolvePath(task.ModelPath, rootDirectory);
-				ScriptObject taskModel = LoadModel(taskModelPath);
-				jobContext.PushGlobal(taskModel);
+				taskModel = LoadModel(taskModelPath);
+			}
+			if(tokens != null && tokens.Count > 0)
+			{
+				taskModel ??= [];
+				foreach (var token in tokens)
+				{
+					taskModel[token.Key] = token.Value;
+				}
+			}
+			if(taskModel != null)
+			{
+				// Make accessible via model. prefix
+				jobContext.PushGlobal(new ScriptObject { ["model"] = taskModel });
 			}
 
 			// Establish template and output directories
@@ -66,7 +79,7 @@ public class JobRunner
 			}
 
 			// Pop task model
-			if(task.ModelPath != null)
+			if(taskModel != null)
 			{
 				jobContext.PopGlobal();
 			}
@@ -90,8 +103,6 @@ public class JobRunner
 		{
 			model.Add(item.Key, item.Value);
 		}
-
-		// Make accessible via model. prefix
-		return new ScriptObject { ["model"] = model };
+		return model;
 	}
 }

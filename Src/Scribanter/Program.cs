@@ -12,16 +12,26 @@ class CommandLineOptions
 	public string? ModelPath { get; set; } = null;
 	[Clap.Option("job", HelpText = "A job file including one or more rendering tasks (overrides all other options)")]
 	public string? JobPath { get; set; } = null;
+	// Declared for usage text only; --token is repeatable, so values are extracted before Clap parsing
+	[Clap.Option("token", HelpText = "Named token in the form name=value, injected into the model (repeatable, overrides --model values)")]
+	public string? Token { get; set; } = null;
 }
 
 public class Program
 {
 	public static int Main(string[] args)
 	{
+		// Extract repeatable --token arguments (Clap only supports single-occurrence options)
+		Dictionary<string, string> tokens = [];
+		if (!TryExtractTokens(args, tokens, out string[] remainingArgs))
+		{
+			return -1;
+		}
+
 		// Parse command line arguments
 		CommandLineOptions options = new();
 		Clap.Parser parser = new(options);
-		if (!parser.Parse(args))
+		if (!parser.Parse(remainingArgs))
 		{
 			parser.PrintUsage();
 			return -1;
@@ -36,7 +46,7 @@ public class Program
 				Console.Error.WriteLine("Error: Unable to load job.");
 				return -1;
 			}
-			JobRunner.Run(job);
+			JobRunner.Run(job, tokens);
 			return 0;
 		}
 		catch(Exception e)
@@ -44,5 +54,35 @@ public class Program
 			Console.Error.WriteLine($"Error: {e.Message}");
 			return -1;
 		}
+	}
+
+	private static bool TryExtractTokens(string[] args, Dictionary<string, string> tokens, out string[] remainingArgs)
+	{
+		List<string> remaining = [];
+		for (int i = 0; i < args.Length; i++)
+		{
+			if (args[i] != "--token")
+			{
+				remaining.Add(args[i]);
+				continue;
+			}
+			if (i + 1 >= args.Length || args[i + 1].StartsWith('-'))
+			{
+				Clap.Parser.PrintError("Error: option --token needs a value.");
+				remainingArgs = [];
+				return false;
+			}
+			string pair = args[++i];
+			int separatorIndex = pair.IndexOf('=');
+			if (separatorIndex < 1)
+			{
+				Clap.Parser.PrintError($"Error: --token value '{pair}' must be in the form name=value.");
+				remainingArgs = [];
+				return false;
+			}
+			tokens[pair[..separatorIndex]] = pair[(separatorIndex + 1)..];
+		}
+		remainingArgs = [.. remaining];
+		return true;
 	}
 }

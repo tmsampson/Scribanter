@@ -80,6 +80,25 @@ scribanter --model path/to/animals.json \
            --output path/to/print_animals.txt
 ```
 
+#### Named Tokens
+
+Pass named tokens directly on the command line, with no JSON model file required:
+
+```bash
+scribanter --template path/to/greeting.scriban \
+           --output path/to/greeting.txt \
+           --token greeting=Hello \
+           --token name=World
+```
+
+Tokens are accessed in templates exactly like model values:
+
+```scriban
+{{ model.greeting }}, {{ model.name }}!
+```
+
+Tokens can be combined with `--model` (or a `--job` file), in which case any token with the same name as a model value overrides it. Token values are always injected as strings.
+
 #### Template Includes
 
 Example of including templates and optionally passing in parameters:
